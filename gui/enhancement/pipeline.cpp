@@ -663,10 +663,14 @@ struct EnhancementPipeline::Impl
                 // per source frame if that would halve the real cadence.
                 const uint64_t realBudgetUs = std::max(sourceIntervalUs, r.workerTimeUs);
                 if (sourceIntervalUs && presentationCostUs && (active & FrameGeneration)) {
+                    const bool wasLimited = presentationLimited;
                     if (presentationCostUs * 10 > realBudgetUs * 6)
                         presentationLimited = true;
                     else if (presentationCostUs * 10 < realBudgetUs * 4)
                         presentationLimited = false;
+                    if (presentationLimited != wasLimited)
+                        qInfo().nospace() << "[RTX][Pace] presentation_limited=" << presentationLimited
+                                          << " cost_us=" << presentationCostUs << " budget_us=" << realBudgetUs;
                 }
                 generated = bool(active & FrameGeneration) && !presentationLimited;
                 generatedFramePresented = false;
@@ -871,8 +875,13 @@ void EnhancementPipeline::notePresented(uint64_t presentationWorkUs)
     if (qEnvironmentVariableIsSet("CHIAKI_ENHANCEMENT_TRACE_PACING"))
         qInfo() << "[RTX][Pace] present" << i.lastCompleted << (i.generated ? "gen" : "real") << i.debugClock.elapsed() << "work_us" << presentationWorkUs;
     if (i.outputSlot >= 0 && (i.generated ? !i.generatedFramePresented : !i.realFramePresented)) {
-        const uint64_t cost = std::min<uint64_t>(100000, presentationWorkUs);
-        i.presentationCostUs = i.presentationCostUs ? (i.presentationCostUs * 3 + cost) / 4 : cost;
+        const uint64_t raw = std::min<uint64_t>(100000, presentationWorkUs);
+        // A single slow presentation (a desktop hiccup, a UI redraw) used to push the average
+        // over the limit by itself, so FG presentation switched off for a few frames and back
+        // several times a minute. Cap each sample at twice the average and average more
+        // slowly, so only a sustained rise in presentation cost turns FG presentation off.
+        const uint64_t cost = i.presentationCostUs ? std::min<uint64_t>(raw, i.presentationCostUs * 2) : raw;
+        i.presentationCostUs = i.presentationCostUs ? (i.presentationCostUs * 7 + cost) / 8 : cost;
     }
     if (i.generated && !i.generatedFramePresented)
     {
