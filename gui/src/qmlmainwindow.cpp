@@ -2187,6 +2187,11 @@ static void logRenderIdleStats(qint64 now_us, qint64 render_duration_us, bool re
 static void placebo_log_cb(void *user, pl_log_level level, const char *msg)
 {
     (void)user;
+    // libplacebo reports the dither depth at INFO on every rendered frame. With frame
+    // generation that is 100+ lines a second, each written and flushed to the session log
+    // under a lock from the render thread, so any disk hiccup stalled presentation.
+    if (level == PL_LOG_INFO && msg && std::strncmp(msg, "Dithering to", 12) == 0)
+        return;
     if (detailedVerboseTelemetryEnabled() &&
         (level == PL_LOG_TRACE || level == PL_LOG_DEBUG)) {
         const uint64_t now_us = chiaki_time_now_monotonic_us();

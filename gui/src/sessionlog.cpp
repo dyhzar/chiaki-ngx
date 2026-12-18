@@ -94,7 +94,16 @@ void SessionLog::Log(ChiakiLogLevel level, const char *msg)
 				sanitized_msg);
 
 		file->write(str.toLocal8Bit());
-		file->flush();
+		// Flushing every line made each log call a disk write on whatever thread logged,
+		// including the render and network threads. Flush warnings and errors at once so
+		// they survive a crash, and ordinary lines at most every 250 ms.
+		static qint64 last_flush_ms = 0;
+		const qint64 now_ms = QDateTime::currentMSecsSinceEpoch();
+		if(level & (CHIAKI_LOG_WARNING | CHIAKI_LOG_ERROR) || now_ms - last_flush_ms >= 250)
+		{
+			file->flush();
+			last_flush_ms = now_ms;
+		}
 	}
 }
 
