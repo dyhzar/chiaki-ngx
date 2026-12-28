@@ -2792,6 +2792,7 @@ void QmlMainWindow::setKeepVideo(bool keep)
 
 void QmlMainWindow::grabInput()
 {
+    setKbmCaptured(false);
     setCursor(Qt::ArrowCursor);
     grab_input++;
     if (session)
@@ -5207,6 +5208,7 @@ renderer_backend_ready:
         const bool preserve_startup_warmup = s && startup_warmup_preserve_next_session_change;
         startup_warmup_preserve_next_session_change = false;
         session = s;
+        setKbmCaptured(false);
         enhancement_neural_available = true;
         enhancement_applying = false;
         enhancement_neural_failure.clear();
@@ -8015,8 +8017,158 @@ bool QmlMainWindow::nvidiaCard() const
     return nvidia_card;
 }
 
+void QmlMainWindow::confineCursor()
+{
+#ifdef Q_OS_WIN
+    // Movement comes from Raw Input, so the pointer itself can stay on one pixel. Clicks then
+    // always reach this window.
+    const HWND hwnd = reinterpret_cast<HWND>(winId());
+    RECT rect;
+    if (!kbm_captured || !GetClientRect(hwnd, &rect))
+        return;
+    POINT center = { (rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2 };
+    ClientToScreen(hwnd, &center);
+    const RECT pixel = { center.x, center.y, center.x + 1, center.y + 1 };
+    ClipCursor(&pixel);
+#endif
+}
+
+void QmlMainWindow::setKbmCaptured(bool captured)
+{
+#ifdef Q_OS_WIN
+    if (captured == kbm_captured)
+        return;
+    // Generic desktop page, mouse usage
+    RAWINPUTDEVICE device = { 0x01, 0x02, 0, reinterpret_cast<HWND>(winId()) };
+    if (!captured) {
+        device.dwFlags = RIDEV_REMOVE;
+        device.hwndTarget = nullptr;
+    }
+    if (!RegisterRawInputDevices(&device, 1, sizeof(device))) {
+        qCWarning(chiakiGui) << "[KBM] RegisterRawInputDevices failed:" << GetLastError();
+        if (captured) {
+            emit kbmMessage(tr("Mouse and keyboard"), tr("The mouse could not be captured"));
+            return;
+        }
+    }
+    kbm_captured = captured;
+    if (captured) {
+        session->StartKbm(settings->GetKbmConfig());
+        setCursor(Qt::BlankCursor);
+        confineCursor();
+        emit kbmMessage(tr("Mouse and keyboard on"),
+                        tr("F8: release the mouse\nF5/F6: sensitivity\nF7/F9: dead zone"));
+    } else {
+        ClipCursor(nullptr);
+        setCursor(has_video && session && !grab_input && settings->GetHideCursor() ? Qt::BlankCursor : Qt::ArrowCursor);
+        if (session) {
+            session->StopKbm();
+            emit kbmMessage(tr("Mouse and keyboard off"), tr("F8: capture the mouse"));
+        }
+    }
+    qCInfo(chiakiGui) << "[KBM] captured" << captured;
+#else
+    Q_UNUSED(captured);
+#endif
+}
+
+#ifdef Q_OS_WIN
+bool QmlMainWindow::nativeEvent(const QByteArray &event_type, void *message, qintptr *result)
+{
+    const MSG *msg = static_cast<const MSG *>(message);
+    if (kbm_captured && session && msg->message == WM_INPUT) {
+        RAWINPUT input;
+        UINT size = sizeof(input);
+        if (GetRawInputData(reinterpret_cast<HRAWINPUT>(msg->lParam), RID_INPUT, &input, &size, sizeof(RAWINPUTHEADER)) != UINT(-1)
+            && input.header.dwType == RIM_TYPEMOUSE && !(input.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)
+            && (input.data.mouse.lLastX || input.data.mouse.lLastY))
+            session->KbmMotion(int(input.data.mouse.lLastX), int(input.data.mouse.lLastY));
+    }
+    return QWindow::nativeEvent(event_type, message, result);
+}
+#endif
+
+bool QmlMainWindow::handleKbmKey(QKeyEvent *event)
+{
+    QmlSettings *kbm_settings = backend->qmlSettings();
+    if (!session || grab_input || !event->spontaneous() || !kbm_settings->kbmEnabled())
+        return false;
+    const bool press = event->type() == QEvent::KeyPress;
+    if (event->key() == Qt::Key_F8 && (kbm_captured || event->modifiers() == Qt::NoModifier)) {
+        if (press && !event->isAutoRepeat())
+            setKbmCaptured(!kbm_captured);
+        return true;
+    }
+    if (!kbm_captured)
+        return false;
+    if (event->isAutoRepeat())
+        return true;
+    if (session->KbmInput(kbm::keyInput(event->nativeScanCode()), press) || !press)
+        return true;
+
+    switch (event->key()) {
+    case Qt::Key_F5:
+    case Qt::Key_F6: {
+        const double factor = event->key() == Qt::Key_F5 ? 1 / 1.1 : 1.1;
+        kbm_settings->setKbmSensitivityX(qRound(kbm_settings->kbmSensitivityX() * factor));
+        kbm_settings->setKbmSensitivityY(qRound(kbm_settings->kbmSensitivityY() * factor));
+        break;
+    }
+    case Qt::Key_F7:
+        kbm_settings->setKbmDeadzone(kbm_settings->kbmDeadzone() - 1);
+        break;
+    case Qt::Key_F9:
+        kbm_settings->setKbmDeadzone(kbm_settings->kbmDeadzone() + 1);
+        break;
+    default:
+        // Ctrl is a game key here: Ctrl+Q must not close the stream.
+        if (!event->modifiers().testFlag(Qt::ControlModifier))
+            handleShortcut(event);
+        return true;
+    }
+    session->TuneKbm(settings->GetKbmConfig());
+    emit kbmMessage(tr("Mouse and keyboard"), tr("Sensitivity %1 % / %2 %\nDead zone %3 %")
+        .arg(kbm_settings->kbmSensitivityX()).arg(kbm_settings->kbmSensitivityY()).arg(kbm_settings->kbmDeadzone()));
+    return true;
+}
+
+bool QmlMainWindow::handleKbmMouse(QEvent *event)
+{
+    if (!kbm_captured || !session)
+        return false;
+    if (event->type() == QEvent::Wheel)
+        session->KbmWheel(static_cast<QWheelEvent *>(event)->angleDelta().y());
+    else if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonRelease) {
+        const int input = QmlSettings::kbmMouseInput(static_cast<QMouseEvent *>(event)->button());
+        if (input)
+            session->KbmInput(input, event->type() == QEvent::MouseButtonPress);
+    }
+    return true;
+}
+
 bool QmlMainWindow::event(QEvent *event)
 {
+    switch (event->type()) {
+    case QEvent::MouseMove:
+    case QEvent::MouseButtonPress:
+    case QEvent::MouseButtonRelease:
+    case QEvent::MouseButtonDblClick:
+    case QEvent::Wheel:
+        if (handleKbmMouse(event))
+            return true;
+        break;
+    case QEvent::KeyPress:
+    case QEvent::KeyRelease:
+        if (handleKbmKey(static_cast<QKeyEvent *>(event)))
+            return true;
+        break;
+    case QEvent::FocusOut:
+        setKbmCaptured(false);
+        break;
+    default:
+        break;
+    }
+
     switch (event->type()) {
     case QEvent::MouseMove:
     case QEvent::MouseButtonPress:
@@ -8112,6 +8264,7 @@ bool QmlMainWindow::event(QEvent *event)
         else if(session && settings->GetWindowType() == WindowType::AdjustableResolution && isStreamWindowAdjustable())
             settings->SetStreamGeometry(geometry());
         updateStatsOverlayGeometry();
+        confineCursor();
         break;
     case QEvent::Resize:
         if(!session && isWindowAdjustable())
@@ -8121,6 +8274,7 @@ bool QmlMainWindow::event(QEvent *event)
         if (isExposed())
             updateSwapchain();
         updateStatsOverlayGeometry();
+        confineCursor();
         break;
     default:
         break;

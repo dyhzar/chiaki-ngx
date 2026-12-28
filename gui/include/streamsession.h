@@ -31,6 +31,7 @@
 #include "sessionlog.h"
 #include "controllermanager.h"
 #include "settings.h"
+#include "kbm.h"
 
 #include <QObject>
 #include <QImage>
@@ -220,6 +221,11 @@ class StreamSession : public QObject
 		bool rumble_haptics_on;
 		float PS_TOUCHPAD_MAX_X, PS_TOUCHPAD_MAX_Y;
 		ChiakiControllerState keyboard_state;
+		ChiakiControllerState kbm_state;
+		kbm::Engine kbm_engine;
+		QTimer *kbm_timer;
+		QElapsedTimer kbm_clock;
+		void UpdateKbmState();
 		ChiakiControllerState touch_state;
 		QMap<int, uint8_t> touch_tracker;
 		int8_t mouse_touch_id;
@@ -366,6 +372,12 @@ class StreamSession : public QObject
 		ChiakiPiDecoder *GetPiDecoder()	{ return pi_decoder; }
 #endif
 		void HandleKeyboardEvent(QKeyEvent *event);
+		void StartKbm(const kbm::Config &config);
+		void StopKbm();
+		void TuneKbm(const kbm::Config &config) { kbm_engine.tune(config); }
+		bool KbmInput(int input, bool pressed);
+		void KbmWheel(int delta) { kbm_engine.wheel(delta); }
+		void KbmMotion(int dx, int dy) { kbm_engine.motion(dx, dy); }
 		void HandleTouchEvent(QTouchEvent *event, qreal width, qreal height);
 		void HandleDpadTouchEvent(ChiakiControllerState *state, bool placeholder = false);
 		void HandleMouseReleaseEvent(QMouseEvent *event);

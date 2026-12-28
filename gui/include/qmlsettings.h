@@ -104,6 +104,13 @@ class QmlSettings : public QObject
     Q_PROPERTY(QString psnAccountId READ psnAccountId WRITE setPsnAccountId NOTIFY psnAccountIdChanged)
     Q_PROPERTY(bool mouseTouchEnabled READ mouseTouchEnabled WRITE setMouseTouchEnabled NOTIFY mouseTouchEnabledChanged)
     Q_PROPERTY(bool keyboardEnabled READ keyboardEnabled WRITE setKeyboardEnabled NOTIFY keyboardEnabledChanged)
+    Q_PROPERTY(bool kbmSupported READ kbmSupported CONSTANT)
+    Q_PROPERTY(bool kbmEnabled READ kbmEnabled WRITE setKbmEnabled NOTIFY kbmChanged)
+    Q_PROPERTY(int kbmSensitivityX READ kbmSensitivityX WRITE setKbmSensitivityX NOTIFY kbmChanged)
+    Q_PROPERTY(int kbmSensitivityY READ kbmSensitivityY WRITE setKbmSensitivityY NOTIFY kbmChanged)
+    Q_PROPERTY(int kbmDeadzone READ kbmDeadzone WRITE setKbmDeadzone NOTIFY kbmChanged)
+    Q_PROPERTY(int kbmCurve READ kbmCurve WRITE setKbmCurve NOTIFY kbmChanged)
+    Q_PROPERTY(QVariantList kbmBindings READ kbmBindings NOTIFY kbmChanged)
     Q_PROPERTY(bool dpadTouchEnabled READ dpadTouchEnabled WRITE setDpadTouchEnabled NOTIFY dpadTouchEnabledChanged)
     Q_PROPERTY(bool iDROnFECFailureEnabled READ iDROnFECFailureEnabled WRITE setIDROnFECFailureEnabled NOTIFY iDROnFECFailureEnabledChanged)
     Q_PROPERTY(uint16_t dpadTouchIncrement READ dpadTouchIncrement WRITE setDpadTouchIncrement NOTIFY dpadTouchIncrementChanged)
@@ -607,6 +614,34 @@ public:
     bool keyboardEnabled() const;
     void setKeyboardEnabled(bool enabled);
 
+    // Mouse movement is read with Raw Input, so the mode exists on Windows only.
+    bool kbmSupported() const
+    {
+#ifdef Q_OS_WIN
+        return true;
+#else
+        return false;
+#endif
+    }
+    bool kbmEnabled() const { return kbmSupported() && settings->GetKbmEnabled(); }
+    void setKbmEnabled(bool enabled) { settings->SetKbmEnabled(enabled); emit kbmChanged(); }
+    int kbmSensitivityX() const { return settings->GetKbmSensitivityX(); }
+    void setKbmSensitivityX(int percent) { settings->SetKbmSensitivityX(percent); emit kbmChanged(); }
+    int kbmSensitivityY() const { return settings->GetKbmSensitivityY(); }
+    void setKbmSensitivityY(int percent) { settings->SetKbmSensitivityY(percent); emit kbmChanged(); }
+    int kbmDeadzone() const { return settings->GetKbmDeadzone(); }
+    void setKbmDeadzone(int percent) { settings->SetKbmDeadzone(percent); emit kbmChanged(); }
+    int kbmCurve() const { return settings->GetKbmCurve(); }
+    void setKbmCurve(int percent) { settings->SetKbmCurve(percent); emit kbmChanged(); }
+    QVariantList kbmBindings() const;
+    Q_INVOKABLE void setKbmKey(int button, int slot, int scan_code);
+    Q_INVOKABLE void setKbmMouseButton(int button, int slot, int mouse_button);
+    Q_INVOKABLE void setKbmWheel(int button, int slot, bool up);
+    Q_INVOKABLE void clearKbmBinding(int button, int slot);
+    Q_INVOKABLE void resetKbm();
+    // The kbm input for a Qt mouse button, 0 if there is none
+    static int kbmMouseInput(Qt::MouseButton button);
+
     bool dpadTouchEnabled() const;
     void setDpadTouchEnabled(bool enabled);
 
@@ -752,6 +787,7 @@ signals:
     void psnAccountIdChanged();
     void mouseTouchEnabledChanged();
     void keyboardEnabledChanged();
+    void kbmChanged();
     void dpadTouchEnabledChanged();
     void dpadTouchIncrementChanged();
     void dpadTouchShortcut1Changed();

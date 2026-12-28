@@ -996,6 +996,55 @@ void Settings::SetMouseTouchEnabled(bool enabled)
 	settings.setValue("settings/mouse_touch_enabled", enabled);
 }
 
+static QString KbmBindingKey(uint32_t button, int slot)
+{
+	return QString("kbm/bind_%1_%2").arg(button).arg(slot);
+}
+
+int Settings::GetKbmBinding(uint32_t button, int slot) const
+{
+	size_t count;
+	const kbm::DefaultBinding *defaults = kbm::defaultBindings(count);
+	for(size_t i = 0; i < count; i++)
+		if(defaults[i].button == button && slot >= 0 && slot < 2)
+			return settings.value(KbmBindingKey(button, slot), defaults[i].input[slot]).toInt();
+	return 0;
+}
+
+void Settings::SetKbmBinding(uint32_t button, int slot, int input)
+{
+	size_t count;
+	const kbm::DefaultBinding *defaults = kbm::defaultBindings(count);
+	for(size_t i = 0; input && i < count; i++)
+		for(int other = 0; other < 2; other++)
+			if(GetKbmBinding(defaults[i].button, other) == input)
+				settings.setValue(KbmBindingKey(defaults[i].button, other), 0);
+	settings.setValue(KbmBindingKey(button, slot), input);
+}
+
+void Settings::ResetKbm()
+{
+	const bool enabled = GetKbmEnabled();
+	settings.remove("kbm");
+	SetKbmEnabled(enabled);
+}
+
+kbm::Config Settings::GetKbmConfig() const
+{
+	kbm::Config config;
+	config.sensitivity_x = GetKbmSensitivityX() / 100.0;
+	config.sensitivity_y = GetKbmSensitivityY() / 100.0;
+	config.deadzone = GetKbmDeadzone() / 100.0;
+	config.curve = GetKbmCurve() / 100.0;
+	size_t count;
+	const kbm::DefaultBinding *defaults = kbm::defaultBindings(count);
+	for(size_t i = 0; i < count; i++)
+		for(int slot = 0; slot < 2; slot++)
+			if(int input = GetKbmBinding(defaults[i].button, slot))
+				config.bindings[input] |= defaults[i].button;
+	return config;
+}
+
 
 bool Settings::GetDpadTouchEnabled() const
 {

@@ -206,6 +206,7 @@ signals:
     void menuRequested();
     void rendererSettingsRequested();
     void screenshotSaved(QString path, bool success);
+    void kbmMessage(QString title, QString text);
     void gameplayStatsChanged();
     void directStreamChanged();
     void queueDepthAverageChanged();
@@ -317,6 +318,13 @@ private:
     void refreshPendingFrameAge();
     void snapshotPendingFrame();
     bool handleShortcut(QKeyEvent *event);
+    void setKbmCaptured(bool captured);
+    void confineCursor();
+    bool handleKbmKey(QKeyEvent *event);
+    bool handleKbmMouse(QEvent *event);
+#ifdef Q_OS_WIN
+    bool nativeEvent(const QByteArray &event_type, void *message, qintptr *result) override;
+#endif
     bool event(QEvent *event) override;
     QObject *focusObject() const override;
     void updateQueueDepthAverage(int depth);
@@ -366,6 +374,7 @@ private:
     bool keep_video = false;
     RenderBackend render_backend = RenderBackend::Vulkan;
     int grab_input = 0;
+    bool kbm_captured = false;
     int dropped_frames = 0;
     bool is_window_adjustable = false;
     bool is_stream_window_adjustable = false;

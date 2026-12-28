@@ -182,6 +182,12 @@ Item {
 
     Connections {
         target: Chiaki.window
+        function onKbmMessage(title, text) {
+            errorTitleLabel.text = title;
+            errorTextLabel.text = text;
+            errorHideTimer.restart();
+            Chiaki.window.requestOverlayUpdate();
+        }
         function onScreenshotSaved(path, success) {
             errorTitleLabel.text = success ? qsTr("Screenshot saved") : qsTr("Screenshot failed");
             errorTextLabel.text = path;

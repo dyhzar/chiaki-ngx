@@ -20,6 +20,7 @@
     <file>RtxSettingsShortcut.qml</file>
     <file>EyeCandySettings.qml</file>
     <file>PlaceboColorMappingDialog.qml</file>
+    <file>MouseKeyboardDialog.qml</file>
     <file>ProfileDialog.qml</file>
     <file>ConsolePinDialog.qml</file>
     <file>PSNLoginDialog.qml</file>

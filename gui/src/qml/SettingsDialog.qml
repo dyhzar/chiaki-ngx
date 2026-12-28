@@ -2427,6 +2427,14 @@ DialogView {
                                 }
                             }
                         }
+                        C.Button {
+                            id: kbmButton
+                            Layout.columnSpan: 3
+                            visible: Chiaki.settings.kbmSupported
+                            text: qsTr("Mouse and keyboard mode…")
+                            onClicked: kbmDialog.open()
+                            onActiveFocusChanged: if (activeFocus) keysFlick.ensureItemVisible(this)
+                        }
                         RtxSettingsShortcut {
                             Layout.columnSpan: 3
                             onCaptureRequested: { rendererKeyDialog.screenshotMode = false; rendererKeyDialog.open(); }
@@ -3185,6 +3193,11 @@ DialogView {
                         GNU General Public License for more details.</p>".arg(Qt.application.version)
                 }
             }
+        }
+
+        MouseKeyboardDialog {
+            id: kbmDialog
+            onClosed: kbmButton.forceActiveFocus(Qt.TabFocusReason)
         }
 
         Dialog {

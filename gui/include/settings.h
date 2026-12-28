@@ -7,6 +7,7 @@
 
 #include "host.h"
 #include "../enhancement/protocol.h"
+#include "kbm.h"
 
 #include <QSettings>
 #include <QList>
@@ -533,6 +534,22 @@ class Settings : public QObject
 
 		bool GetMouseTouchEnabled() const;
 		void SetMouseTouchEnabled(bool enabled);
+
+		// Mouse and keyboard mode; the values are percentages
+		bool GetKbmEnabled() const { return settings.value("kbm/enabled", false).toBool(); }
+		void SetKbmEnabled(bool enabled) { settings.setValue("kbm/enabled", enabled); }
+		int GetKbmSensitivityX() const { return qBound(5, settings.value("kbm/sensitivity_x", 100).toInt(), 1000); }
+		void SetKbmSensitivityX(int percent) { settings.setValue("kbm/sensitivity_x", qBound(5, percent, 1000)); }
+		int GetKbmSensitivityY() const { return qBound(5, settings.value("kbm/sensitivity_y", 100).toInt(), 1000); }
+		void SetKbmSensitivityY(int percent) { settings.setValue("kbm/sensitivity_y", qBound(5, percent, 1000)); }
+		int GetKbmDeadzone() const { return qBound(0, settings.value("kbm/deadzone", 15).toInt(), 60); }
+		void SetKbmDeadzone(int percent) { settings.setValue("kbm/deadzone", qBound(0, percent, 60)); }
+		int GetKbmCurve() const { return qBound(30, settings.value("kbm/curve", 100).toInt(), 200); }
+		void SetKbmCurve(int percent) { settings.setValue("kbm/curve", qBound(30, percent, 200)); }
+		int GetKbmBinding(uint32_t button, int slot) const; // 0 when unbound
+		void SetKbmBinding(uint32_t button, int slot, int input); // takes the input away from any other button
+		void ResetKbm();
+		kbm::Config GetKbmConfig() const;
 
 		bool GetDpadTouchEnabled() const;
 		void SetDpadTouchEnabled(bool enabled);

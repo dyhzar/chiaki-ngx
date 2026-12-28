@@ -25,6 +25,8 @@
 #define STEAMDECK_HAPTIC_INTERVAL_MS 10 // check every interval
 #define STEAMDECK_HAPTIC_CONNECT_DELAY_MS 1100
 #define NEW_DPAD_TOUCH_INTERVAL_MS 500
+// Raw mouse reports come up to 8000 times a second; the console gets one state per interval.
+#define KBM_UPDATE_INTERVAL_MS 4
 #define DPAD_TOUCH_UPDATE_INTERVAL_MS 10
 #define STEAMDECK_HAPTIC_PACKETS_PER_ANALYSIS 4 // send packets every interval * packets per analysis
 #define RUMBLE_HAPTICS_PACKETS_PER_RUMBLE 3
@@ -513,6 +515,15 @@ StreamSession::StreamSession(const StreamSessionConnectInfo &connect_info, QObje
 	}
 
 	chiaki_controller_state_set_idle(&keyboard_state);
+	chiaki_controller_state_set_idle(&kbm_state);
+	kbm_timer = new QTimer(this);
+	kbm_timer->setTimerType(Qt::PreciseTimer);
+	kbm_timer->setInterval(KBM_UPDATE_INTERVAL_MS);
+	connect(kbm_timer, &QTimer::timeout, this, [this] {
+		kbm_engine.tick(kbm_clock.nsecsElapsed() / 1000000.0);
+		kbm_clock.start();
+		UpdateKbmState();
+	});
 	chiaki_controller_state_set_idle(&touch_state);
 	touch_tracker=QMap<int, uint8_t>();
 	mouse_touch_id=-1;
@@ -945,6 +956,47 @@ void StreamSession::HandleMouseMoveEvent(QMouseEvent *event, qreal width, qreal 
 	SendFeedbackState();
 }
 
+void StreamSession::StartKbm(const kbm::Config &config)
+{
+	// a key held in the other keyboard mode would never see its release
+	chiaki_controller_state_set_idle(&keyboard_state);
+	mouse_touch_id = -1;
+	kbm_engine.start(config);
+	kbm_clock.start();
+	kbm_timer->start();
+	UpdateKbmState();
+}
+
+void StreamSession::StopKbm()
+{
+	if(!kbm_timer->isActive())
+		return;
+	kbm_timer->stop();
+	kbm_engine.start(kbm::Config());
+	UpdateKbmState();
+}
+
+bool StreamSession::KbmInput(int input, bool pressed)
+{
+	if(!kbm_engine.input(input, pressed))
+		return false;
+	UpdateKbmState();
+	return true;
+}
+
+void StreamSession::UpdateKbmState()
+{
+	const kbm::Output out = kbm_engine.output();
+	kbm_state.buttons = out.buttons;
+	kbm_state.l2_state = out.l2;
+	kbm_state.r2_state = out.r2;
+	kbm_state.left_x = out.left_x;
+	kbm_state.left_y = out.left_y;
+	kbm_state.right_x = out.right_x;
+	kbm_state.right_y = out.right_y;
+	SendFeedbackState();
+}
+
 void StreamSession::HandleKeyboardEvent(QKeyEvent *event)
 {
 	if(!keyboard_controller_enabled)
@@ -1284,6 +1336,7 @@ void StreamSession::DpadSendFeedbackState()
 	chiaki_controller_state_or(&state, &state, &sdeck_state);
 #endif
 	chiaki_controller_state_or(&state, &state, &keyboard_state);
+	chiaki_controller_state_or(&state, &state, &kbm_state);
 	chiaki_controller_state_or(&state, &state, &touch_state);
 
 	if(input_block)
@@ -1340,6 +1393,7 @@ void StreamSession::SendFeedbackState()
 	chiaki_controller_state_or(&state, &state, &sdeck_state);
 #endif
 	chiaki_controller_state_or(&state, &state, &keyboard_state);
+	chiaki_controller_state_or(&state, &state, &kbm_state);
 	chiaki_controller_state_or(&state, &state, &touch_state);
 
 	if(input_block)

@@ -12,6 +12,13 @@
 #include <QCoreApplication>
 #include <QProcess>
 
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavutil/hwcontext.h>
@@ -1882,6 +1889,92 @@ void QmlSettings::refreshAudioDevices()
     }));
 }
 
+static QString kbmInputName(int input)
+{
+    switch (input) {
+    case 0: return QStringLiteral("—");
+    case kbm::MouseLeft: return QmlSettings::tr("Left click");
+    case kbm::MouseRight: return QmlSettings::tr("Right click");
+    case kbm::MouseMiddle: return QmlSettings::tr("Middle click");
+    case kbm::MouseBack: return QmlSettings::tr("Mouse back");
+    case kbm::MouseForward: return QmlSettings::tr("Mouse forward");
+    case kbm::WheelUp: return QmlSettings::tr("Wheel up");
+    case kbm::WheelDown: return QmlSettings::tr("Wheel down");
+    default: break;
+    }
+#ifdef Q_OS_WIN
+    wchar_t name[64];
+    const int length = GetKeyNameTextW(LONG(input) << 16, name, 64);
+    if (length > 0)
+        return QString::fromWCharArray(name, length);
+#endif
+    return QmlSettings::tr("Key %1").arg(input);
+}
+
+QVariantList QmlSettings::kbmBindings() const
+{
+    QVariantList out;
+    size_t count;
+    const kbm::DefaultBinding *defaults = kbm::defaultBindings(count);
+    for (size_t i = 0; i < count; i++) {
+        QVariantMap m;
+        m["button"] = int(defaults[i].button);
+        m["buttonName"] = Settings::GetChiakiControllerButtonName(int(defaults[i].button));
+        m["inputs"] = QStringList{kbmInputName(settings->GetKbmBinding(defaults[i].button, 0)),
+                                  kbmInputName(settings->GetKbmBinding(defaults[i].button, 1))};
+        out.append(m);
+    }
+    return out;
+}
+
+int QmlSettings::kbmMouseInput(Qt::MouseButton button)
+{
+    switch (button) {
+    case Qt::LeftButton: return kbm::MouseLeft;
+    case Qt::RightButton: return kbm::MouseRight;
+    case Qt::MiddleButton: return kbm::MouseMiddle;
+    case Qt::BackButton: return kbm::MouseBack;
+    case Qt::ForwardButton: return kbm::MouseForward;
+    default: return 0;
+    }
+}
+
+void QmlSettings::setKbmKey(int button, int slot, int scan_code)
+{
+    const int input = kbm::keyInput(uint32_t(scan_code));
+    if (!input)
+        return;
+    settings->SetKbmBinding(uint32_t(button), slot, input);
+    emit kbmChanged();
+}
+
+void QmlSettings::setKbmMouseButton(int button, int slot, int mouse_button)
+{
+    const int input = kbmMouseInput(Qt::MouseButton(mouse_button));
+    if (!input)
+        return;
+    settings->SetKbmBinding(uint32_t(button), slot, input);
+    emit kbmChanged();
+}
+
+void QmlSettings::setKbmWheel(int button, int slot, bool up)
+{
+    settings->SetKbmBinding(uint32_t(button), slot, up ? kbm::WheelUp : kbm::WheelDown);
+    emit kbmChanged();
+}
+
+void QmlSettings::clearKbmBinding(int button, int slot)
+{
+    settings->SetKbmBinding(uint32_t(button), slot, 0);
+    emit kbmChanged();
+}
+
+void QmlSettings::resetKbm()
+{
+    settings->ResetKbm();
+    emit kbmChanged();
+}
+
 QString QmlSettings::changeControllerKey(int button, int key)
 {
     Qt::Key qt_key = Qt::Key(key);
@@ -1984,6 +2077,7 @@ void QmlSettings::refreshAllKeys()
     emit psnAccountIdChanged();
     emit mouseTouchEnabledChanged();
     emit keyboardEnabledChanged();
+    emit kbmChanged();
     emit dpadTouchEnabledChanged();
     emit iDROnFECFailureEnabledChanged();
     emit dpadTouchIncrementChanged();
