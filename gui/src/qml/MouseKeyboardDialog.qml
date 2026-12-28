@@ -42,7 +42,7 @@ Dialog {
         C.CheckBox {
             id: enabledCheck
             objectName: "kbmEnabled"
-            text: qsTr("Enable, then press F8 during the stream to capture or release the mouse")
+            text: qsTr("Enabled: press F5 during the stream to capture or release the mouse")
             checked: Chiaki.settings.kbmEnabled
             onToggled: Chiaki.settings.kbmEnabled = checked
         }

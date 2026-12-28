@@ -536,7 +536,7 @@ class Settings : public QObject
 		void SetMouseTouchEnabled(bool enabled);
 
 		// Mouse and keyboard mode; the values are percentages
-		bool GetKbmEnabled() const { return settings.value("kbm/enabled", false).toBool(); }
+		bool GetKbmEnabled() const { return settings.value("kbm/enabled", true).toBool(); }
 		void SetKbmEnabled(bool enabled) { settings.setValue("kbm/enabled", enabled); }
 		int GetKbmSensitivityX() const { return qBound(5, settings.value("kbm/sensitivity_x", 100).toInt(), 1000); }
 		void SetKbmSensitivityX(int percent) { settings.setValue("kbm/sensitivity_x", qBound(5, percent, 1000)); }

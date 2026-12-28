@@ -8057,13 +8057,13 @@ void QmlMainWindow::setKbmCaptured(bool captured)
         setCursor(Qt::BlankCursor);
         confineCursor();
         emit kbmMessage(tr("Mouse and keyboard on"),
-                        tr("F8: release the mouse\nF5/F6: sensitivity\nF7/F9: dead zone"));
+                        tr("F5: release the mouse\nF6/F7: sensitivity\nF8/F9: dead zone"));
     } else {
         ClipCursor(nullptr);
         setCursor(has_video && session && !grab_input && settings->GetHideCursor() ? Qt::BlankCursor : Qt::ArrowCursor);
         if (session) {
             session->StopKbm();
-            emit kbmMessage(tr("Mouse and keyboard off"), tr("F8: capture the mouse"));
+            emit kbmMessage(tr("Mouse and keyboard off"), tr("F5: capture the mouse"));
         }
     }
     qCInfo(chiakiGui) << "[KBM] captured" << captured;
@@ -8094,7 +8094,7 @@ bool QmlMainWindow::handleKbmKey(QKeyEvent *event)
     if (!session || grab_input || !event->spontaneous() || !kbm_settings->kbmEnabled())
         return false;
     const bool press = event->type() == QEvent::KeyPress;
-    if (event->key() == Qt::Key_F8 && (kbm_captured || event->modifiers() == Qt::NoModifier)) {
+    if (event->key() == Qt::Key_F5 && (kbm_captured || event->modifiers() == Qt::NoModifier)) {
         if (press && !event->isAutoRepeat())
             setKbmCaptured(!kbm_captured);
         return true;
@@ -8107,14 +8107,14 @@ bool QmlMainWindow::handleKbmKey(QKeyEvent *event)
         return true;
 
     switch (event->key()) {
-    case Qt::Key_F5:
-    case Qt::Key_F6: {
-        const double factor = event->key() == Qt::Key_F5 ? 1 / 1.1 : 1.1;
+    case Qt::Key_F6:
+    case Qt::Key_F7: {
+        const double factor = event->key() == Qt::Key_F6 ? 1 / 1.1 : 1.1;
         kbm_settings->setKbmSensitivityX(qRound(kbm_settings->kbmSensitivityX() * factor));
         kbm_settings->setKbmSensitivityY(qRound(kbm_settings->kbmSensitivityY() * factor));
         break;
     }
-    case Qt::Key_F7:
+    case Qt::Key_F8:
         kbm_settings->setKbmDeadzone(kbm_settings->kbmDeadzone() - 1);
         break;
     case Qt::Key_F9:
