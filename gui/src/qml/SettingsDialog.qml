@@ -2432,7 +2432,7 @@ DialogView {
                             Layout.columnSpan: 3
                             visible: Chiaki.settings.kbmSupported
                             text: qsTr("Mouse and keyboard mode…")
-                            onClicked: kbmDialog.open()
+                            onClicked: root.showMouseKeyboardDialog()
                             onActiveFocusChanged: if (activeFocus) keysFlick.ensureItemVisible(this)
                         }
                         RtxSettingsShortcut {
@@ -3193,11 +3193,6 @@ DialogView {
                         GNU General Public License for more details.</p>".arg(Qt.application.version)
                 }
             }
-        }
-
-        MouseKeyboardDialog {
-            id: kbmDialog
-            onClosed: kbmButton.forceActiveFocus(Qt.TabFocusReason)
         }
 
         Dialog {

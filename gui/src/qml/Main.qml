@@ -273,6 +273,10 @@ Item {
             stack.push(placeboColorMappingDialogComponent);
     }
 
+    function showMouseKeyboardDialog() {
+        stack.push(mouseKeyboardDialogComponent);
+    }
+
     function showProfileDialog() {
         stack.push(profileDialogComponent)
     }
@@ -680,6 +684,11 @@ Item {
     Component {
         id: placeboColorMappingDialogComponent
         PlaceboColorMappingDialog { }
+    }
+
+    Component {
+        id: mouseKeyboardDialogComponent
+        MouseKeyboardDialog { }
     }
 
     Component {
